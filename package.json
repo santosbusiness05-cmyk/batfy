@@ -1,0 +1,15 @@
+{
+  "name": "batfy",
+  "version": "1.0.0",
+  "description": "Rastreio de vendas e atribuição de anúncios da Meta num Cloudflare Worker (alternativa à UTMify).",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.19" },
+  "scripts": {
+    "test": "node --test testes/*.test.mjs",
+    "instalar": "sh scripts/instalar.sh",
+    "publicar": "wrangler deploy",
+    "logs": "wrangler tail"
+  },
+  "devDependencies": { "wrangler": "^4" }
+}

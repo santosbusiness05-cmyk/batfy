@@ -1,0 +1,22 @@
+// Configuração de produção do Batfy. O `npm run instalar` preenche o KV e o pixel.
+// Segredos (nunca ficam aqui): PAINEL_TOKEN, META_TOKEN, META_ADS_TOKEN e, opcionais, META_APP_ID, META_APP_SECRET, ZERNIO_API_KEY → `npx wrangler secret put NOME`.
+{
+  "name": "batfy",
+  "main": "src/worker.js",
+  "workers_dev": true,
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  "kv_namespaces": [{ "binding": "VISITAS", "id": "PREENCHIDO_PELO_INSTALADOR" }],
+  "vars": {
+    "PIXEL_ID": "",
+    "META_CONTAS": "",
+    "META_API_VERSION": "v25.0",
+    "TEST_EVENT_CODE": "",
+    "RASTREIO_VALOR_DA_COMPRA": "total",
+    "RASTREIO_IMPOSTO_PCT": "0"
+  },
+  "durable_objects": { "bindings": [{ "name": "RASTREIO", "class_name": "RastreioDB" }] },
+  "migrations": [{ "tag": "rastreio-v1", "new_sqlite_classes": ["RastreioDB"] }],
+  "triggers": { "crons": ["7 * * * *"] },
+  "observability": { "enabled": true }
+}
