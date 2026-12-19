@@ -1,5 +1,5 @@
 // Pedido de checkout num formato só nosso (substituto da UTMify, ver RASTREIO-PLANO.md).
-// Toda entrada de venda (API no formato da UTMify, webhook da Cakto, TMB, Kiwify, Hotmart, PerfectPay)
+// Toda entrada de venda (API no formato da UTMify, webhook da Cakto, TMB, Kiwify, Hotmart, PerfectPay, Ticto)
 // vira este objeto antes de tocar no banco. Dinheiro sempre em centavos inteiros + moeda.
 //
 // PedidoNormalizado = {
