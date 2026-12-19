@@ -1,7 +1,7 @@
 // Webhooks das plataformas de venda (14/12): POST /wh/<id>, onde <id> é o segredo gerado ao criar o webhook
 // na tela Integrações > Webhooks. Cada plataforma manda um JSON diferente; aqui ele vira o PedidoNormalizado
 // (pedido.js) e é gravado pelo mesmo caminho da Cakto e da API (gravar, em rotas.js).
-// Formatos: documentação pública de cada plataforma (Kiwify, Hotmart 2.0, PerfectPay, TMB, Cakto).
+// Formatos: documentação pública de cada plataforma (Kiwify, Hotmart 2.0, PerfectPay, TMB, Cakto, Ticto 2.0).
 // Cakto (16/12): mesmo leitor do webhook antigo (cakto.js); confere a assinatura x-cakto-signature ou o campo secret.
 // Kirvano ficou de fora: não achei o formato do corpo em fonte oficial.
 // A Compra vai à Meta (com as UTMs) só quando a chave do webhook está ligada (Integrações > Webhooks > ⋮).
@@ -18,6 +18,7 @@ export const PLATAFORMAS = {
   hotmart: { nome: "Hotmart", token: "Hottok", dica: "O Batfy confere o cabeçalho X-HOTMART-HOTTOK. Use a versão 2.0.0 do webhook." },
   perfectpay: { nome: "PerfectPay", token: "Token público", dica: "O Batfy confere o campo token do corpo. Formato do PostBack: PerfectPay." },
   tmb: { nome: "TMB", token: "Valor do cabeçalho", dica: "Na TMB use Chave = x-webhook-secret e Valor = o mesmo texto daqui. Use o webhook de Vendas." },
+  ticto: { nome: "Ticto", token: "Token do webhook", dica: "Na Ticto (Tictools > Webhooks) use a versão 2.0 e o formato JSON, e cole aqui o token que ela mostra no webhook. Depois cole lá a URL gerada aqui." },
 };
 export const LIMITE_CORPO = 1024 * 1024;
 const ID = /^[a-f0-9]{32}$/;
@@ -181,11 +182,50 @@ export function lerTmb(c, agora = new Date()) {
   return { tipo: "pedido", pedido, info: { ...info, statusLido: status } };
 }
 
+// ---------- Ticto (webhook 2.0, JSON) ----------
+// Valores em centavos inteiros (order.paid_amount, marketplace_commission, producer.amount).
+// Carrinho abandonado, trial e eventos de assinatura não são pedido: ignorados.
+// A Ticto manda "Não Informado" nas UTMs vazias: isso não pode virar nome de campanha no painel.
+const TICTO_STATUS = {
+  authorized: "pago", refused: "recusado", refunded: "reembolsado", chargeback: "chargeback",
+  pix_created: "aguardando", bank_slip_created: "aguardando", bank_slip_delayed: "aguardando",
+  waiting_payment: "aguardando", pix_expired: "recusado",
+};
+const TICTO_METODO = { pix: "pix", credit_card: "cartao", bank_slip: "boleto" };
+
+export function lerTicto(c, agora = new Date()) {
+  const ordem = obj(c.order), item = obj(c.item), cu = obj(c.customer);
+  const info = { evento: textoOuNulo(c.status), pedidoId: textoOuNulo(ordem.hash) || textoOuNulo(ordem.id), produto: textoOuNulo(item.product_name), valorCents: centavosInteiros(ordem.paid_amount) };
+  const status = TICTO_STATUS[String(c.status || "").trim().toLowerCase()];
+  if (!status) return { tipo: "ignorar", motivo: `status ${info.evento || "?"} não é pedido`, info };
+  if (!info.pedidoId || info.valorCents === null) return { tipo: "invalido", motivo: "sem order.hash/order.id ou sem order.paid_amount", info };
+  // Comissão de quem recebe este webhook (commission_type); taxa = comissão da Ticto.
+  const dono = { producer: obj(c.producer), affiliate: obj((Array.isArray(c.affiliates) ? c.affiliates : [])[0]), coproducer: obj((Array.isArray(c.coproducers) ? c.coproducers : [])[0]) }[c.commission_type] || {};
+  const fone = obj(cu.phone);
+  const telefone = [fone.ddi, fone.ddd, fone.number].filter((v) => textoOuNulo(v)).join("") || c.telefone || [c.phone_local_code_customer, c.phone_number_customer].filter((v) => textoOuNulo(v)).join("") || null;
+  const paisBruto = textoOuNulo(obj(cu.address).country);
+  const pais = paisBruto && /^(brasil|brazil)$/i.test(paisBruto) ? "BR" : paisBruto;
+  const semVazio = (o) => Object.fromEntries(Object.entries(obj(o)).filter(([, v]) => typeof v !== "string" || !/^n[aã]o informado$/i.test(v.trim())));
+  const quantidade = Number.isInteger(Number(item.quantity)) && Number(item.quantity) > 0 ? Number(item.quantity) : 1;
+  const pedido = montar({
+    plataforma: "Ticto", pedidoId: info.pedidoId, status, agora,
+    metodo: TICTO_METODO[String(c.payment_method || "").toLowerCase()] || "outro",
+    criadoEm: dataDaPlataforma(ordem.order_date),
+    aprovadoEm: status === "pago" ? dataDaPlataforma(c.status_date) : null,
+    reembolsadoEm: status === "reembolsado" || status === "chargeback" ? dataDaPlataforma(c.status_date) : null,
+    moeda: "BRL", total: info.valorCents, taxa: centavosInteiros(c.marketplace_commission), comissao: centavosInteiros(dono.amount),
+    cli: cliente(cu.name, cu.email, telefone, cu.cpf || cu.cnpj, pais, null),
+    produto: { id: textoOuNulo(item.product_id), nome: info.produto, planoId: textoOuNulo(item.offer_code) || textoOuNulo(item.offer_id), planoNome: textoOuNulo(item.offer_name), quantidade },
+    rastreio: normalizarRastreio({ ...semVazio(obj(c.url_params).query_params), ...semVazio(c.tracking) }),
+  });
+  return { tipo: "pedido", pedido, info: { ...info, statusLido: status } };
+}
+
 export function lerCakto(corpo) {
   return { ...lerWebhookCakto(corpo), info: infoCakto(corpo) };
 }
 
-export const LEITORES = { cakto: lerCakto, kiwify: lerKiwify, hotmart: lerHotmart, perfectpay: lerPerfectpay, tmb: lerTmb };
+export const LEITORES = { cakto: lerCakto, kiwify: lerKiwify, hotmart: lerHotmart, perfectpay: lerPerfectpay, tmb: lerTmb, ticto: lerTicto };
 
 // ---------- autenticação extra (opcional, por plataforma) ----------
 function iguais(a, b) {
@@ -218,6 +258,7 @@ export async function tokenConfere(plataforma, token, { req, url, cru, corpo }) 
   if (plataforma === "hotmart") return iguais(req.headers.get("x-hotmart-hottok") || "", token);
   if (plataforma === "perfectpay") return iguais(typeof corpo.token === "string" ? corpo.token : "", token);
   if (plataforma === "tmb") return iguais(req.headers.get("x-webhook-secret") || "", token);
+  if (plataforma === "ticto") return iguais(typeof corpo.token === "string" ? corpo.token : "", token);
   return false;
 }
 

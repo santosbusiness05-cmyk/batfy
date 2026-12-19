@@ -7,7 +7,7 @@ O Batfy rastreia as suas vendas e mostra de qual campanha, conjunto e anúncio d
 - **Painel:** Resumo (faturamento, gasto, lucro, ROAS, ROI, CPA, margem, funil e vendas ao vivo), Meta (contas, campanhas, conjuntos e anúncios, com as vendas de cada um), Criativos, UTMs, Integrações, Relatórios, Pedidos (com a trilha de cada venda) e Eventos.
 - **Gasto da Meta:** lido sozinho de hora em hora, pela API oficial. Conecte quantos perfis e Business Managers quiser e ligue conta por conta, pela tela.
 - **WhatsApp (opcional):** conecte o número oficial em um clique. A conversa que veio do anúncio "Clique para o WhatsApp" é guardada, e a venda paga do mesmo telefone vai à Meta pelo WhatsApp e conta no ROAS do anúncio.
-- **Vendas por webhook:** Cakto, Kiwify, Hotmart, PerfectPay e TMB. Também recebe vendas pela API no mesmo formato da UTMify (`POST /api-credentials/orders`).
+- **Vendas por webhook:** Cakto, Kiwify, Hotmart, PerfectPay, TMB e Ticto. Também recebe vendas pela API no mesmo formato da UTMify (`POST /api-credentials/orders`).
 - **Script de rastreio** para as suas páginas: grava a visita com as UTMs e liga a visita à venda.
 - **Compra de volta à Meta:** manda a Compra pela API de Conversões, com as UTMs, o fbp/fbc e o IP da visita. Você liga esse envio checkout por checkout.
 
@@ -73,6 +73,7 @@ No painel: **Integrações → Webhooks → Nova integração**. Escolha a plata
 | Hotmart | Ferramentas → Webhook (versão 2.0.0) | O Hottok |
 | PerfectPay | Ferramentas → Postback (formato PerfectPay) | O token público |
 | TMB | Webhook de Vendas. Crie o cabeçalho `x-webhook-secret` com o mesmo texto que você pôs no Batfy. | O valor do cabeçalho |
+| Ticto | Tictools → Webhooks → Adicionar (versão 2.0, formato JSON). Marque Venda Realizada, Pix/Boleto, Reembolso e Chargeback. | O token do webhook |
 
 Outra plataforma que mande vendas no formato da UTMify: **Integrações → Webhooks → Credenciais de API**. Ela recebe o token como `x-api-token` em `POST /api-credentials/orders`.
 

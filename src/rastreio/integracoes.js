@@ -16,7 +16,7 @@ export const ABA_PADRAO = "webhooks";
 // Credenciais de API: mesma lista que o painel.js aceita ao criar.
 const PROVEDORES = { cakto: "Cakto", tmb: "TMB", kiwify: "Kiwify", hotmart: "Hotmart", perfectpay: "PerfectPay", outro: "Outro" };
 // Aparecem na grade, mas sem formato confirmado em fonte oficial: não clicáveis.
-const SEM_FORMATO = ["Kirvano", "Eduzz", "Braip", "Monetizze", "Lastlink", "Ticto", "Greenn", "Hubla", "Cartpanda", "Yampi"];
+const SEM_FORMATO = ["Kirvano", "Eduzz", "Braip", "Monetizze", "Lastlink", "Greenn", "Hubla", "Cartpanda", "Yampi"];
 
 const reais = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const num = (n) => Number(n || 0).toLocaleString("pt-BR");

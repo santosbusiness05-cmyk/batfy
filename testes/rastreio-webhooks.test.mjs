@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { RastreioDB, banco } from "../src/rastreio/objeto.js";
-import { lerKiwify, lerHotmart, lerPerfectpay, lerTmb, lerXcod, hmacSha1Hex, receberWebhook, LIMITE_CORPO } from "../src/rastreio/webhooks.js";
+import { lerKiwify, lerHotmart, lerPerfectpay, lerTmb, lerTicto, lerXcod, hmacSha1Hex, receberWebhook, LIMITE_CORPO } from "../src/rastreio/webhooks.js";
 import { dadosIntegracoes, htmlIntegracoes, acaoWebhooks, UTM_META } from "../src/rastreio/integracoes.js";
 import worker from "../src/worker.js";
 
@@ -58,6 +58,17 @@ const tmb = (status = "Efetivado") => ({
   criado_em: "2026-12-14T10:20:00-03:00", data_efetivado: "2026-12-14T10:40:00", titulo: "Oferta Exemplo", code: "ABC123", endereco_pais: "BR", status_financeiro: "Adimplente",
   utm_source: "facebook", utm_medium: "cpc", utm_content: "anuncio-01", utm_campaign: "campanha-01",
   utm_last_source: "facebook", utm_last_medium: "cpc", utm_last_content: "anuncio-02", utm_last_campaign: "campanha-02",
+});
+
+const ticto = (status = "authorized") => ({
+  version: "2.0", commission_type: "producer", status, status_date: "2026-12-14 10:22:00", token: "seg",
+  payment_method: "pix", checkout_url: "https://checkout.ticto.com.br/ABC123XY",
+  url_params: { query_params: { code: "ABC123XY" } },
+  tracking: { utm_source: "FB", utm_medium: "conjunto-01", utm_campaign: "campanha-01", utm_content: "anuncio-01", utm_term: "Não Informado", src: "Não Informado", sck: "bc_visita01" },
+  order: { id: 710, hash: "TOCE0E1122005PDB10HZ", transaction_hash: "TPC12CE162005BN72QGD", paid_amount: 9700, installments: 1, order_date: "2026-12-14 10:20:00" },
+  item: { product_name: "Curso Exemplo", product_id: 268, offer_name: "Oferta 01", offer_id: 262, offer_code: "ABC123XY", quantity: 1, amount: 9700 },
+  customer: { cpf: "00000000000", cnpj: null, name: "Maria Teste", email: "maria@example.com", phone: { ddi: "55", ddd: "11", number: "999990000" }, address: { city: "São Paulo", state: "SP", country: "Brasil" }, code: "UECA07378" },
+  producer: { id: 1, name: "Produtor Teste", amount: 8730 }, affiliates: [], coproducers: [], marketplace_commission: 970,
 });
 
 // ---------- leitores ----------
@@ -134,6 +145,27 @@ test("TMB: Efetivado = pago (valor_total), Cancelado = reembolsado, último toqu
   assert.equal(lerTmb({ ...tmb(), fase_checkout: "Aguardando Pagamento" }).tipo, "ignorar");
 });
 
+test("Ticto: pago em centavos, token no corpo, UTMs sem 'Não Informado', taxa e comissão", () => {
+  const r = lerTicto(ticto());
+  assert.equal(r.tipo, "pedido");
+  const p = r.pedido;
+  assert.equal(p.plataforma, "Ticto"); assert.equal(p.pedidoId, "TOCE0E1122005PDB10HZ");
+  assert.equal(p.status, "pago"); assert.equal(p.metodo, "pix");
+  assert.equal(p.totalCentavos, 9700); assert.equal(p.taxaCentavos, 970); assert.equal(p.comissaoCentavos, 8730);
+  assert.equal(p.criadoEm.toISOString(), "2026-12-14T13:20:00.000Z"); assert.equal(p.aprovadoEm.toISOString(), "2026-12-14T13:22:00.000Z");
+  assert.equal(p.cliente.email, "maria@example.com"); assert.equal(p.cliente.telefone, "5511999990000"); assert.equal(p.cliente.pais, "BR");
+  assert.deepEqual(p.rastreio, { utm_source: "FB", utm_medium: "conjunto-01", utm_campaign: "campanha-01", utm_content: "anuncio-01", sck: "bc_visita01" });
+  assert.equal(p.produtos[0].nome, "Curso Exemplo"); assert.equal(p.produtos[0].planoId, "ABC123XY");
+  assert.equal(lerTicto(ticto("pix_created")).pedido.status, "aguardando");
+  assert.equal(lerTicto(ticto("bank_slip_created")).pedido.status, "aguardando");
+  assert.equal(lerTicto(ticto("refused")).pedido.status, "recusado");
+  assert.equal(lerTicto(ticto("refunded")).pedido.status, "reembolsado");
+  assert.equal(lerTicto(ticto("chargeback")).pedido.status, "chargeback");
+  assert.equal(lerTicto(ticto("abandoned_cart")).tipo, "ignorar");
+  assert.equal(lerTicto(ticto("subscription_canceled")).tipo, "ignorar");
+  assert.equal(lerTicto({ status: "authorized", order: {} }).tipo, "invalido");
+});
+
 test("Kiwify: HMAC-SHA1 confere com o vetor oficial", async () => {
   const corpo = '{"order_id":"9b1c2d3e-0000-4000-8000-000000000001","order_status":"paid","webhook_event_type":"order_approved"}';
   assert.equal(await hmacSha1Hex("kiwify-token-de-teste", corpo), "bf18f352a4f981b91dfa3f6d8742a81080ab8c86");
@@ -145,7 +177,7 @@ const plataformaDe = new Map();
 const criar = async (env, dados) => { const w = await banco(env, "webhook-criar", { tokenPlataforma: "seg", ...dados }); plataformaDe.set(w.id, dados.plataforma); return w; };
 const postar = async (env, id, corpo, { headers = {}, query = "" } = {}) => {
   const plat = plataformaDe.get(id), assinar = plat && !query && !Object.keys(headers).length;
-  if (assinar && plat === "perfectpay" && typeof corpo === "object") corpo = { ...corpo, token: "seg" };
+  if (assinar && (plat === "perfectpay" || plat === "ticto") && typeof corpo === "object") corpo = { ...corpo, token: "seg" };
   const body = typeof corpo === "string" ? corpo : JSON.stringify(corpo);
   if (assinar && plat === "kiwify") query = "?signature=" + (await hmacSha1Hex("seg", body));
   if (assinar && plat === "hotmart") headers = { "x-hotmart-hottok": "seg" };
@@ -342,6 +374,15 @@ test("Cakto como webhook normal: chave secreta confere, venda entra e a Compra s
   await banco(env, "webhook-compra", { id: w.id, ligado: true });
   await mandar(venda("segredo-cakto", "c2"));
   assert.equal(enviados.length, 1); assert.equal(enviados[0].custom_data.utm_campaign, "C1|123");
+});
+
+test("Ticto como webhook normal: token do corpo confere e a venda entra", async () => {
+  const env = envFalso();
+  const w = await criar(env, { nome: "Ticto principal", plataforma: "ticto" });
+  assert.equal((await postar(env, w.id, { ...ticto(), token: "errado" }, { headers: { "x-teste": "1" } })).status, 401);
+  assert.equal((await postar(env, w.id, ticto())).status, 200);
+  const [p] = await banco(env, "pedidos", {});
+  assert.equal(p.plataforma, "Ticto"); assert.equal(p.status, "pago"); assert.equal(p.total_cents, 9700);
 });
 
 test("segurança: webhook sem chave recusa tudo; Cakto assinada exige assinatura certa e recente", async () => {
