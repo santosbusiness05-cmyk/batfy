@@ -16,6 +16,7 @@ import { atualizarGasto } from "./rastreio/leitor-meta.js";
 import { comMeta } from "./rastreio/conexao-meta.js";
 import { rotaConector, voltaDoFacebook } from "./rastreio/conector-meta.js";
 import { rotaConectorZernio, voltaDoWhatsapp, receberEventoWhatsapp } from "./rastreio/whatsapp-zernio.js";
+import { rotaPagamentos } from "./pagamentos/rotas.js";
 import { CSS_PAINEL } from "./funil.js";
 import { identidade, lerVisita, guardarVisita, capi, eventoWeb, sha256, aleatorio, ipDe, UTMS, cookies, iguais } from "./util.js";
 export { RastreioDB } from "./rastreio/objeto.js"; // Durable Object (SQLite) com pedidos, eventos, webhooks e credenciais
@@ -50,6 +51,7 @@ export default {
       if (p.startsWith("/conector/zernio/")) return await rotaConectorZernio(req, env, url); // central do WhatsApp
       if (p.startsWith("/whatsapp/volta/")) return await voltaDoWhatsapp(req, env, url);
       if (p === "/whatsapp/evento" && req.method === "POST") return await receberEventoWhatsapp(req, env);
+      if (p.startsWith("/api/pagamentos/")) return await rotaPagamentos(req, env, url);
       if (p.startsWith("/painel/")) return await painel(req, env, url);
       if (p.startsWith("/painel-estatico/") && env.ASSETS) return env.ASSETS.fetch(req);
       return naoAchei();
