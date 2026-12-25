@@ -2,3 +2,8 @@ node_modules/
 .wrangler/
 .dev.vars
 .env
+.env.*
+!.env.example
+.batfy-painel.txt
+*.pem
+*.key
